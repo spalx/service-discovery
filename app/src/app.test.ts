@@ -2,7 +2,7 @@ import http from 'http';
 import { AppRunPriority, IAppPkg } from '@spalx/app-life-cycle-pkg';
 import { HTTPTransportAdapter } from '@spalx/http-transport-adapter';
 import { ServiceDiscoveryAction } from '@spalx/service-discovery-pkg';
-import { CorrelatedMessage, TransportAdapterName, transportService } from '@spalx/transport-pkg';
+import { ActionHandler, CorrelatedMessage, TransportAdapterName, transportService } from '@spalx/transport-pkg';
 
 import serviceDiscoveryController from '@/controllers/service-discovery.controller';
 
@@ -15,8 +15,6 @@ jest.mock('@/controllers/service-discovery.controller', () => ({
     serviceHeartbeat: jest.fn(),
   },
 }));
-
-type ActionHandler = (req: CorrelatedMessage) => Promise<object>;
 
 // Each action, the controller method its command calls, and the request data it carries.
 const ACTIONS: [action: ServiceDiscoveryAction, method: keyof typeof serviceDiscoveryController, data: object][] = [
@@ -90,16 +88,41 @@ describe('App', () => {
   });
 
   describe('App - action handlers', () => {
-    it.each(ACTIONS)('should pass a %s request to the controller', async (action, method, data) => {
+    it('should pass a GetService request to the controller', async () => {
       // Arrange
-      const req = buildRequest(action, data);
+      const req = buildRequest(ServiceDiscoveryAction.GetService, { service_name: 'iam' });
 
       // Act
-      await handlerFor(action)(req);
+      await handlerFor(ServiceDiscoveryAction.GetService)(req, { caller: 'billing' });
 
       // Assert
-      expect(jest.mocked(serviceDiscoveryController[method]).mock.calls).toEqual([[req]]);
+      expect(jest.mocked(serviceDiscoveryController.getService).mock.calls).toEqual([[req]]);
     });
+
+    it.each(NO_RESPONSE_ACTIONS)(
+      'should pass a %s request and its verified caller to the controller',
+      async (action, method, data) => {
+        // Arrange
+        const req = buildRequest(action, data);
+
+        // Act
+        await handlerFor(action)(req, { caller: 'billing' });
+
+        // Assert
+        expect(jest.mocked(serviceDiscoveryController[method]).mock.calls).toEqual([[req, 'billing']]);
+      }
+    );
+
+    it.each(NO_RESPONSE_ACTIONS)(
+      'should pass no caller for a %s call that carries none',
+      async (action, method, data) => {
+        const req = buildRequest(action, data);
+
+        await handlerFor(action)(req);
+
+        expect(jest.mocked(serviceDiscoveryController[method]).mock.calls).toEqual([[req, undefined]]);
+      }
+    );
 
     it('should return the entry for a GetService request', async () => {
       const service = { service_name: 'iam', host: 'iam', port: 3002 };

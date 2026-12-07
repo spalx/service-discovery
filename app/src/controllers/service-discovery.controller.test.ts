@@ -1,5 +1,7 @@
 import { ServiceDTO } from '@spalx/service-discovery-pkg';
 import { CorrelatedMessage, TransportAdapterName } from '@spalx/transport-pkg';
+import { ForbiddenError } from '@spalx/rest-pkg';
+import { logger } from '@spalx/common-loggers-pkg';
 
 import serviceDiscoveryService from '@/services/service-discovery.service';
 import serviceDiscoveryController from './service-discovery.controller';
@@ -66,6 +68,13 @@ describe('ServiceDiscoveryController - getService', () => {
     expect(serviceDiscoveryService.getService).not.toHaveBeenCalled();
   });
 
+  it('should look any service up, without checking a caller', async () => {
+    await serviceDiscoveryController.getService(buildRequest({ service_name: 'iam' }));
+
+    expect(jest.mocked(serviceDiscoveryService.getService).mock.calls).toEqual([[{ service_name: 'iam' }]]);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
   it('should pass a service error through', async () => {
     const error = new Error('Service not found');
     jest.mocked(serviceDiscoveryService.getService).mockRejectedValueOnce(error);
@@ -84,7 +93,7 @@ describe('ServiceDiscoveryController - registerService', () => {
     const data = { ...buildService(), version: '1.0.4' } as ServiceDTO;
 
     // Act
-    await serviceDiscoveryController.registerService(buildRequest(data));
+    await serviceDiscoveryController.registerService(buildRequest(data), 'iam');
 
     // Assert
     expect(serviceDiscoveryService.registerService).toHaveBeenCalledTimes(1);
@@ -92,24 +101,27 @@ describe('ServiceDiscoveryController - registerService', () => {
   });
 
   it('should accept the smallest valid port', async () => {
-    await serviceDiscoveryController.registerService(buildRequest(buildService({ port: 1 })));
+    await serviceDiscoveryController.registerService(buildRequest(buildService({ port: 1 })), 'iam');
 
     expect(serviceDiscoveryService.registerService).toHaveBeenCalledTimes(1);
   });
 
-  it.each(INVALID_SERVICES)('should reject %s without calling the service', async (_label, data, message) => {
-    await expect(serviceDiscoveryController.registerService(buildRequest(data) as never)).rejects.toMatchObject({
-      name: 'ZodError',
-      message: expect.stringContaining(message),
-    });
-    expect(serviceDiscoveryService.registerService).not.toHaveBeenCalled();
-  });
+  it.each(INVALID_SERVICES)(
+    'should reject %s before checking the caller, without calling the service',
+    async (_label, data, message) => {
+      await expect(serviceDiscoveryController.registerService(buildRequest(data) as never)).rejects.toMatchObject({
+        name: 'ZodError',
+        message: expect.stringContaining(message),
+      });
+      expect(serviceDiscoveryService.registerService).not.toHaveBeenCalled();
+    }
+  );
 
   it('should pass a service error through', async () => {
     const error = new Error('Connection is closed.');
     jest.mocked(serviceDiscoveryService.registerService).mockRejectedValueOnce(error);
 
-    await expect(serviceDiscoveryController.registerService(buildRequest(buildService()))).rejects.toBe(error);
+    await expect(serviceDiscoveryController.registerService(buildRequest(buildService()), 'iam')).rejects.toBe(error);
   });
 });
 
@@ -121,26 +133,29 @@ describe('ServiceDiscoveryController - deregisterService', () => {
   it('should hand the request data to the service unchanged', async () => {
     const data = { service_name: 'iam' };
 
-    await serviceDiscoveryController.deregisterService(buildRequest(data));
+    await serviceDiscoveryController.deregisterService(buildRequest(data), 'iam');
 
     expect(jest.mocked(serviceDiscoveryService.deregisterService).mock.calls).toEqual([[data]]);
   });
 
-  it.each(INVALID_NAMES)('should reject %s without calling the service', async (_label, data, message) => {
-    await expect(serviceDiscoveryController.deregisterService(buildRequest(data) as never)).rejects.toMatchObject({
-      name: 'ZodError',
-      message: expect.stringContaining(message),
-    });
-    expect(serviceDiscoveryService.deregisterService).not.toHaveBeenCalled();
-  });
+  it.each(INVALID_NAMES)(
+    'should reject %s before checking the caller, without calling the service',
+    async (_label, data, message) => {
+      await expect(serviceDiscoveryController.deregisterService(buildRequest(data) as never)).rejects.toMatchObject({
+        name: 'ZodError',
+        message: expect.stringContaining(message),
+      });
+      expect(serviceDiscoveryService.deregisterService).not.toHaveBeenCalled();
+    }
+  );
 
   it('should pass a service error through', async () => {
     const error = new Error('Connection is closed.');
     jest.mocked(serviceDiscoveryService.deregisterService).mockRejectedValueOnce(error);
 
-    await expect(serviceDiscoveryController.deregisterService(buildRequest({ service_name: 'iam' }))).rejects.toBe(
-      error
-    );
+    await expect(
+      serviceDiscoveryController.deregisterService(buildRequest({ service_name: 'iam' }), 'iam')
+    ).rejects.toBe(error);
   });
 });
 
@@ -152,23 +167,87 @@ describe('ServiceDiscoveryController - serviceHeartbeat', () => {
   it('should hand the request data to the service unchanged', async () => {
     const data = buildService();
 
-    await serviceDiscoveryController.serviceHeartbeat(buildRequest(data));
+    await serviceDiscoveryController.serviceHeartbeat(buildRequest(data), 'iam');
 
     expect(jest.mocked(serviceDiscoveryService.serviceHeartbeat).mock.calls).toEqual([[data]]);
   });
 
-  it.each(INVALID_SERVICES)('should reject %s without calling the service', async (_label, data, message) => {
-    await expect(serviceDiscoveryController.serviceHeartbeat(buildRequest(data) as never)).rejects.toMatchObject({
-      name: 'ZodError',
-      message: expect.stringContaining(message),
-    });
-    expect(serviceDiscoveryService.serviceHeartbeat).not.toHaveBeenCalled();
-  });
+  it.each(INVALID_SERVICES)(
+    'should reject %s before checking the caller, without calling the service',
+    async (_label, data, message) => {
+      await expect(serviceDiscoveryController.serviceHeartbeat(buildRequest(data) as never)).rejects.toMatchObject({
+        name: 'ZodError',
+        message: expect.stringContaining(message),
+      });
+      expect(serviceDiscoveryService.serviceHeartbeat).not.toHaveBeenCalled();
+    }
+  );
 
   it('should pass a service error through', async () => {
     const error = new Error('Connection is closed.');
     jest.mocked(serviceDiscoveryService.serviceHeartbeat).mockRejectedValueOnce(error);
 
-    await expect(serviceDiscoveryController.serviceHeartbeat(buildRequest(buildService()))).rejects.toBe(error);
+    await expect(serviceDiscoveryController.serviceHeartbeat(buildRequest(buildService()), 'iam')).rejects.toBe(error);
   });
+});
+
+// Each action that changes an entry, the controller method behind it, and a valid request for iam's own entry.
+const OWN_ENTRY_ACTIONS: [
+  action: string,
+  method: 'registerService' | 'deregisterService' | 'serviceHeartbeat',
+  data: (serviceName: string) => object,
+][] = [
+  ['servicediscovery.registerService', 'registerService', (name) => buildService({ service_name: name })],
+  ['servicediscovery.deregisterService', 'deregisterService', (name) => ({ service_name: name })],
+  ['servicediscovery.serviceHeartbeat', 'serviceHeartbeat', (name) => buildService({ service_name: name })],
+];
+
+describe('ServiceDiscoveryController - registerService, serviceHeartbeat and deregisterService for their caller', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it.each(OWN_ENTRY_ACTIONS)("should run %s for the caller's own name", async (_action, method, data) => {
+    // Arrange
+    const req = buildRequest(data('iam'));
+
+    // Act
+    await serviceDiscoveryController[method](req as never, 'iam');
+
+    // Assert
+    expect(jest.mocked(serviceDiscoveryService[method]).mock.calls).toEqual([[req.data]]);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it.each(OWN_ENTRY_ACTIONS)("should refuse %s for another service's name", async (action, method, data) => {
+    // Arrange
+    const req = buildRequest(data('iam'));
+
+    // Act
+    const result = serviceDiscoveryController[method](req as never, 'billing');
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(result).rejects.toMatchObject({ code: 403 });
+    expect(serviceDiscoveryService[method]).not.toHaveBeenCalled();
+    expect(jest.mocked(logger.warn).mock.calls).toEqual([[`Registration refused: billing ${action} iam`]]);
+  });
+
+  it.each(OWN_ENTRY_ACTIONS)('should refuse %s when the call has no caller', async (action, method, data) => {
+    const req = buildRequest(data('iam'));
+
+    await expect(serviceDiscoveryController[method](req as never)).rejects.toBeInstanceOf(ForbiddenError);
+    expect(serviceDiscoveryService[method]).not.toHaveBeenCalled();
+    expect(jest.mocked(logger.warn).mock.calls).toEqual([[`Registration refused: - ${action} iam`]]);
+  });
+
+  it.each(OWN_ENTRY_ACTIONS)(
+    'should log a name that is not a service name as ? for %s',
+    async (action, method, data) => {
+      const req = buildRequest(data('IAM\nRegistration refused: forged'));
+
+      await expect(serviceDiscoveryController[method](req as never, 'billing')).rejects.toBeInstanceOf(ForbiddenError);
+      expect(jest.mocked(logger.warn).mock.calls).toEqual([[`Registration refused: billing ${action} ?`]]);
+    }
+  );
 });

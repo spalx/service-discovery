@@ -5,6 +5,7 @@ const COVERED_MODULES = [
   'src/common/health/health-server.ts',
   'src/app.ts',
   'src/config/app.config.ts',
+  'src/common/constants/service-name.constants.ts',
   'src/services/service-discovery.service.ts',
   'src/controllers/service-discovery.controller.ts',
   'src/commands/service-discovery/get-service.command.ts',

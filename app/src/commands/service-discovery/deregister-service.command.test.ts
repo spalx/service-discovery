@@ -32,18 +32,26 @@ describe('DeregisterServiceCommand - execute', () => {
     jest.clearAllMocks();
   });
 
-  it('should pass the whole request to the controller', async () => {
+  it('should pass the whole request and its caller to the controller', async () => {
     // Arrange
     const req = buildRequest();
 
     // Act
-    await new DeregisterServiceCommand().execute(req);
+    await new DeregisterServiceCommand().execute(req, { caller: 'iam' });
 
     // Assert
-    expect(jest.mocked(serviceDiscoveryController.deregisterService).mock.calls).toEqual([[req]]);
+    expect(jest.mocked(serviceDiscoveryController.deregisterService).mock.calls).toEqual([[req, 'iam']]);
     for (const method of OTHER_METHODS) {
       expect(serviceDiscoveryController[method]).not.toHaveBeenCalled();
     }
+  });
+
+  it('should pass no caller when the call carries none', async () => {
+    const req = buildRequest();
+
+    await new DeregisterServiceCommand().execute(req);
+
+    expect(jest.mocked(serviceDiscoveryController.deregisterService).mock.calls).toEqual([[req, undefined]]);
   });
 
   it('should resolve with nothing', async () => {

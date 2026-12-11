@@ -4,8 +4,10 @@ minimumReleaseAgeExclude:
   - '@spalx/http-transport-adapter'
   - '@spalx/rest-pkg'
   - '@spalx/service-discovery-pkg'
+  - '@spalx/telemetry-pkg'
   - '@spalx/transport-pkg'
 allowBuilds:
   msgpackr-extract: true
   '@parcel/watcher': false
+  protobufjs: false
   unrs-resolver: false
